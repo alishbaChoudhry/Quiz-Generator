@@ -5,415 +5,536 @@ import json
 
 
 st.set_page_config(
-    page_title="AI Quiz Generator",
-    page_icon="📝",
-    layout="wide"
+page_title="AI Quiz Generator",
+page_icon="📝",
+layout="wide"
 )
 
 
 
 st.markdown("""
-<style>
 
-.main {
-    background-color: #f5f8fc;
-}
+\<style>  .stApp {     background-color: #f5f8fc; }  .block-container {     padding-top: 2rem; }  h1 {     color: #1e3a5f; }  h2, h3 {     color: #24476b; }  .stButton > button {     background-color: #2563eb;     color: white;     border-radius: 8px;     border: none;     padding: 10px 20px;     font-weight: bold; }  .stButton > button\:hover {     background-color: #1d4ed8;     color: white; }  .card {     background-color: white;     padding: 25px;     border-radius: 12px;     border: 1px solid #e2e8f0;     margin-bottom: 15px; }  \</style>
 
-.block-container {
-    padding-top: 2rem;
-}
-
-h1 {
-    color: #1e3a5f;
-}
-
-h2, h3 {
-    color: #24476b;
-}
-
-.stButton > button {
-    background-color: #2563eb;
-    color: white;
-    border-radius: 8px;
-    border: none;
-    padding: 10px 20px;
-    font-weight: bold;
-}
-
-.stButton > button:hover {
-    background-color: #1d4ed8;
-    color: white;
-}
-
-.card {
-    background-color: white;
-    padding: 20px;
-    border-radius: 12px;
-    border: 1px solid #e2e8f0;
-    margin-bottom: 15px;
-}
-
-</style>
 """, unsafe_allow_html=True)
 
 
 
+defaults = {
+"quiz": None,
+"submitted": False,
+"answers": {},
+"result": None,
+"review": None,
+"navigation": "Home"
+}
 
-if "quiz" not in st.session_state:
-    st.session_state.quiz = None
+for key, value in defaults.items():
+if key not in st.session_state:
+st.session_state[key] = value
 
-if "submitted" not in st.session_state:
-    st.session_state.submitted = False
+def reset_quiz():
+st.session_state.quiz = None
+st.session_state.submitted = False
+st.session_state.answers = {}
+st.session_state.result = None
+st.session_state.review = None
 
-if "answers" not in st.session_state:
-    st.session_state.answers = {}
-
-if "result" not in st.session_state:
-    st.session_state.result = None
-
+def open_generate_page():
+st.session_state.navigation = "Generate Quiz"
 
 
 
 st.sidebar.title("AI Quiz Generator")
 
 page = st.sidebar.radio(
-    "Navigation",
-    ["Home", "Generate Quiz", "Take Quiz", "Results"]
+"Navigation",
+["Home", "Generate Quiz", "Take Quiz", "Results"],
+key="navigation"
 )
 
 st.sidebar.divider()
 
 api_key = st.sidebar.text_input(
-    "Groq API Key",
-    type="password",
-    help="Enter your Groq API key."
+"Groq API Key",
+type="password"
 )
 
 st.sidebar.caption("Powered by Groq AI")
 
 
 
+def generate_quiz(topic, difficulty, count, qtype,
+language, instructions, api_key):
 
-def generate_quiz(topic, difficulty, count, qtype, language, instructions, api_key):
 
-    client = Groq(api_key=api_key)
+client = Groq(api_key=api_key)
 
-    prompt = f"""
-    Generate an educational quiz.
-
-    Topic: {topic}
-    Difficulty: {difficulty}
-    Number of questions: {count}
-    Question type: {qtype}
-    Language: {language}
-    Additional instructions: {instructions}
-
-    Return ONLY valid JSON in this format:
-
-    {{
-        "title": "Quiz Title",
-        "questions": [
-            {{
-                "question": "Question text",
-                "options": ["Option A", "Option B", "Option C", "Option D"],
-                "correct_answer": "Option A",
-                "explanation": "Explanation of the correct answer"
-            }}
-        ]
-    }}
-
-    Rules:
-    1. Generate exactly the requested number of questions.
-    2. For MCQs, provide exactly four options.
-    3. For True/False, provide exactly two options: True and False.
-    4. correct_answer must exactly match one option.
-    5. Give a clear explanation.
-    6. Do not include answers outside the JSON.
-    7. Questions must be educational and accurate.
+if qtype == "MCQs":
+    options_instruction = """
+    Provide exactly four options for every question.
     """
 
-    response = client.chat.completions.create(
-        model="openai/gpt-oss-20b",
-        messages=[
-            {
-                "role": "system",
-                "content": "You are an expert quiz generator. Return valid JSON only."
-            },
-            {
-                "role": "user",
-                "content": prompt
-            }
-        ],
-        response_format={"type": "json_object"},
-        temperature=0.7,
-        max_completion_tokens=6000
+elif qtype == "True/False":
+    options_instruction = """
+    Provide exactly two options: True and False.
+    """
+
+else:
+    options_instruction = """
+    Provide an empty options list for every question.
+    Questions must require a short written answer.
+    """
+
+prompt = f"""
+Generate an educational quiz.
+
+Topic: {topic}
+Difficulty: {difficulty}
+Number of questions: {count}
+Question type: {qtype}
+Language: {language}
+Additional instructions: {instructions}
+
+Return ONLY valid JSON:
+
+{{
+    "title": "Quiz Title",
+    "questions": [
+        {{
+            "question": "Question text",
+            "options": ["Option A", "Option B", "Option C", "Option D"],
+            "correct_answer": "Option A",
+            "explanation": "Explanation of the correct answer"
+        }}
+    ]
+}}
+
+Rules:
+
+1. Generate exactly {count} questions.
+2. Questions must match the selected difficulty.
+3. {options_instruction}
+4. For short answer questions, correct_answer must
+   contain the expected answer.
+5. Every question must have an explanation.
+6. Use the selected language.
+7. Return JSON only.
+"""
+
+response = client.chat.completions.create(
+    model="openai/gpt-oss-20b",
+    messages=[
+        {
+            "role": "system",
+            "content": "You are an expert educational quiz generator. Return valid JSON only."
+        },
+        {
+            "role": "user",
+            "content": prompt
+        }
+    ],
+    response_format={"type": "json_object"},
+    temperature=0.7,
+    max_completion_tokens=6000
+)
+
+quiz = json.loads(
+    response.choices[0].message.content
+)
+
+questions = quiz.get("questions")
+
+if not isinstance(questions, list) or len(questions) != count:
+    raise ValueError(
+        "AI generated an incorrect number of questions. Please try again."
     )
 
-    content = response.choices[0].message.content
+for question in questions:
 
-    quiz = json.loads(content)
+    required = [
+        "question",
+        "options",
+        "correct_answer",
+        "explanation"
+    ]
 
-    if not isinstance(quiz.get("questions"), list):
-        raise ValueError("Invalid quiz format received from AI.")
+    if not all(key in question for key in required):
+        raise ValueError("Incomplete question received from AI.")
 
-    if len(quiz["questions"]) != count:
-        raise ValueError("AI did not generate the requested number of questions. Please try again.")
+    if not isinstance(question["options"], list):
+        raise ValueError("Invalid question options.")
 
-    for question in quiz["questions"]:
+    if qtype == "MCQs" and len(question["options"]) != 4:
+        raise ValueError("Each MCQ must have four options.")
 
-        if not all(key in question for key in [
-            "question", "options", "correct_answer", "explanation"
-        ]):
-            raise ValueError("Quiz contains incomplete question data.")
+    if qtype == "True/False":
+        if len(question["options"]) != 2:
+            raise ValueError("True/False questions need two options.")
 
-        if not isinstance(question["options"], list):
-            raise ValueError("Invalid question options.")
+        if set(question["options"]) != {"True", "False"}:
+            raise ValueError("Invalid True/False options.")
 
-        if len(question["options"]) != (2 if qtype == "True/False" else 4):
-            raise ValueError("AI generated an incorrect number of options.")
+    if qtype == "Short Answer" and question["options"]:
+        raise ValueError("Short answer questions should not have options.")
 
-        if question["correct_answer"] not in question["options"]:
-            raise ValueError("Correct answer does not match the options.")
+    if not question["correct_answer"]:
+        raise ValueError("Missing correct answer.")
 
-    return quiz
+return quiz
 
 
+def evaluate_short_answers(quiz, answers, api_key):
+
+client = Groq(api_key=api_key)
+
+submitted_answers = []
+
+for i, question in enumerate(quiz["questions"]):
+
+    submitted_answers.append({
+        "question": question["question"],
+        "expected_answer": question["correct_answer"],
+        "student_answer": answers[i]
+    })
+
+prompt = f"""
+Evaluate the student's short answers.
+
+Compare the meaning of the student's answer with
+the expected answer.
+
+Accept answers with equivalent meaning even if
+the wording is different.
+
+Answers:
+{json.dumps(submitted_answers, ensure_ascii=False)}
+
+Return JSON only in this format:
+
+{{
+    "results": [
+        {{
+            "correct": true,
+            "feedback": "Explanation of evaluation"
+        }}
+    ]
+}}
+
+Return exactly one result per question.
+"""
+
+response = client.chat.completions.create(
+    model="openai/gpt-oss-20b",
+    messages=[
+        {
+            "role": "system",
+            "content": "You are a fair educational answer evaluator. Return valid JSON only."
+        },
+        {
+            "role": "user",
+            "content": prompt
+        }
+    ],
+    response_format={"type": "json_object"},
+    temperature=0,
+    max_completion_tokens=3000
+)
+
+data = json.loads(response.choices[0].message.content)
+
+results = data.get("results")
+
+if not isinstance(results, list) or len(results) != len(quiz["questions"]):
+    raise ValueError("AI returned incomplete evaluation results.")
+
+return results
 
 
 if page == "Home":
 
-    st.title("AI Quiz Generator")
 
-    st.write(
-        "Create smart quizzes on any topic using Artificial Intelligence."
-    )
+st.title("AI Quiz Generator")
 
-    st.divider()
+st.write(
+    "Create smart quizzes on any topic using Artificial Intelligence."
+)
 
-    st.subheader("Welcome to AI Quiz Generator!")
+st.divider()
 
-    st.write(
-        "An AI-powered application that helps students "
-        "practice their knowledge and test their understanding."
-    )
+st.subheader("Welcome to AI Quiz Generator!")
 
-    col1, col2, col3 = st.columns(3)
+st.write(
+    "An AI-powered application that helps students "
+    "practice their knowledge and test their understanding."
+)
 
-    with col1:
-        st.markdown("""
-        <div class="card">
-        <h3>AI Generation</h3>
-        <p>Generate questions instantly using Groq AI.</p>
-        </div>
-        """, unsafe_allow_html=True)
+col1, col2, col3 = st.columns(3)
 
-    with col2:
-        st.markdown("""
-        <div class="card">
-        <h3>Interactive Quiz</h3>
-        <p>Attempt questions and select your answers.</p>
-        </div>
-        """, unsafe_allow_html=True)
+with col1:
+    st.markdown("""
+    <div class="card">
+    <h3>AI Generation</h3>
+    <p>Generate questions instantly using Groq AI.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
-    with col3:
-        st.markdown("""
-        <div class="card">
-        <h3>Instant Results</h3>
-        <p>Calculate your score and check explanations.</p>
-        </div>
-        """, unsafe_allow_html=True)
+with col2:
+    st.markdown("""
+    <div class="card">
+    <h3>Interactive Quiz</h3>
+    <p>Attempt questions and select your answers.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
-    st.divider()
+with col3:
+    st.markdown("""
+    <div class="card">
+    <h3>Instant Results</h3>
+    <p>Calculate your score and check explanations.</p>
+    </div>
+    """, unsafe_allow_html=True)
 
-    st.subheader("How It Works")
+st.divider()
 
-    st.write("""
-    1. Enter your quiz topic.
-    2. Select difficulty and question type.
-    3. Generate your quiz using AI.
-    4. Attempt the quiz.
-    5. Submit your answers and check your results.
-    """)
+st.subheader("How It Works")
 
-    if st.button("Start Creating Quiz"):
+st.write("""
+1. Enter your quiz topic.
+2. Select difficulty and question type.
+3. Generate your quiz using AI.
+4. Attempt the quiz.
+5. Submit your answers and check results.
+""")
 
-        st.session_state.quiz = None
-        st.session_state.submitted = False
-        st.session_state.answers = {}
-        st.session_state.result = None
+st.divider()
 
-        st.info("Select Generate Quiz from the sidebar.")
-
-
+if st.button("Create Quiz", use_container_width=True):
+    open_generate_page()
+    st.rerun()
 
 
 elif page == "Generate Quiz":
 
-    st.title("Generate Your Quiz")
 
-    st.write("Customize your quiz according to your needs.")
+st.title("Generate Your Quiz")
 
-    st.divider()
+st.write("Customize your quiz according to your needs.")
 
-    topic = st.text_input(
-        "Quiz Topic",
-        placeholder="Example: Python, Database, Artificial Intelligence"
+st.divider()
+
+topic = st.text_input(
+    "Quiz Topic",
+    placeholder="Example: Python, Database, Artificial Intelligence"
+)
+
+col1, col2 = st.columns(2)
+
+with col1:
+
+    difficulty = st.selectbox(
+        "Difficulty Level",
+        ["Easy", "Medium", "Hard"]
     )
 
-    col1, col2 = st.columns(2)
-
-    with col1:
-
-        difficulty = st.selectbox(
-            "Difficulty Level",
-            ["Easy", "Medium", "Hard"]
-        )
-
-        qtype = st.selectbox(
-            "Question Type",
-            ["MCQs", "True/False"]
-        )
-
-    with col2:
-
-        count = st.selectbox(
-            "Number of Questions",
-            [5, 10, 15, 20]
-        )
-
-        language = st.selectbox(
-            "Language",
-            ["English", "Urdu"]
-        )
-
-    instructions = st.text_area(
-        "Additional Instructions (Optional)",
-        placeholder="Example: Focus on basic concepts."
+    qtype = st.selectbox(
+        "Question Type",
+        ["MCQs", "True/False", "Short Answer"]
     )
 
-    st.divider()
+with col2:
 
-    if st.button("Generate Quiz", use_container_width=True):
+    count = st.number_input(
+        "Number of Questions",
+        min_value=1,
+        max_value=50,
+        value=5,
+        step=1
+    )
 
-        if not api_key:
-            st.error("Please enter your Groq API Key in the sidebar.")
+    language = st.selectbox(
+        "Language",
+        ["English", "Urdu"]
+    )
 
-        elif not topic.strip():
-            st.warning("Please enter a quiz topic.")
+instructions = st.text_area(
+    "Additional Instructions (Optional)",
+    placeholder="Example: Focus on basic concepts."
+)
 
-        else:
+st.divider()
 
-            try:
+if st.button("Generate Quiz", use_container_width=True):
 
-                with st.spinner("AI is generating your quiz..."):
+    if not api_key:
+        st.error("Please enter your Groq API Key in the sidebar.")
 
-                    quiz = generate_quiz(
-                        topic,
-                        difficulty,
-                        count,
-                        qtype,
-                        language,
-                        instructions,
-                        api_key
-                    )
+    elif not topic.strip():
+        st.warning("Please enter a quiz topic.")
 
-                    st.session_state.quiz = quiz
-                    st.session_state.submitted = False
-                    st.session_state.answers = {}
-                    st.session_state.result = None
+    else:
 
-                st.success("Your quiz has been generated successfully!")
+        try:
 
-                st.info("Go to Take Quiz from the sidebar to attempt your quiz.")
+            with st.spinner("AI is generating your quiz..."):
 
-            except Exception as e:
+                quiz = generate_quiz(
+                    topic,
+                    difficulty,
+                    int(count),
+                    qtype,
+                    language,
+                    instructions,
+                    api_key
+                )
 
-                st.error(f"Error generating quiz: {e}")
+            reset_quiz()
 
+            st.session_state.quiz = quiz
+
+            st.success("Your quiz has been generated successfully!")
+
+            st.info("Go to Take Quiz to attempt your quiz.")
+
+        except Exception as e:
+
+            st.error(f"Error generating quiz: {e}")
 
 
 elif page == "Take Quiz":
 
-    st.title("Take Your Quiz")
 
-    quiz = st.session_state.quiz
+st.title("Take Your Quiz")
 
-    if quiz is None:
+quiz = st.session_state.quiz
 
-        st.warning("Please generate a quiz first.")
+if quiz is None:
 
-    else:
+    st.warning("Please generate a quiz first.")
 
-        st.subheader(quiz.get("title", "Your Quiz"))
+    if st.button("Create Quiz"):
+        open_generate_page()
+        st.rerun()
 
-        st.write(f"Total Questions: {len(quiz['questions'])}")
+elif st.session_state.submitted:
 
-        st.divider()
+    st.success("Quiz submitted successfully!")
 
-        if st.session_state.submitted:
+    st.write("Your answers have been submitted.")
 
-            st.success("You have already submitted this quiz.")
+    if st.button("View Results", use_container_width=True):
+        st.session_state.navigation = "Results"
+        st.rerun()
 
-            st.info("Visit Results to see your performance.")
+else:
 
+    st.subheader(quiz.get("title", "Your Quiz"))
+
+    st.write(f"Total Questions: {len(quiz['questions'])}")
+
+    st.divider()
+
+    qtype = st.session_state.get("question_type", "MCQs")
+
+    # Get question type from current quiz settings
+    if quiz["questions"][0]["options"]:
+        if len(quiz["questions"][0]["options"]) == 2:
+            qtype = "True/False"
         else:
+            qtype = "MCQs"
+    else:
+        qtype = "Short Answer"
 
-            with st.form("quiz_form"):
+    with st.form("quiz_form"):
 
-                answers = {}
+        answers = {}
 
-                for i, question in enumerate(quiz["questions"]):
+        for i, question in enumerate(quiz["questions"]):
 
-                    st.markdown(
-                        f"### Question {i + 1}"
-                    )
+            st.markdown(f"### Question {i + 1}")
 
-                    st.write(question["question"])
+            st.write(question["question"])
 
-                    selected = st.radio(
-                        "Select your answer:",
-                        question["options"],
-                        key=f"question_{i}",
-                        index=None
-                    )
+            if qtype == "Short Answer":
 
-                    answers[i] = selected
-
-                    st.divider()
-
-                submitted = st.form_submit_button(
-                    "Submit Quiz",
-                    use_container_width=True
+                selected = st.text_input(
+                    "Write your answer:",
+                    key=f"question_{i}"
                 )
 
-                if submitted:
+                answers[i] = selected
 
-                    unanswered = [
-                        i + 1 for i, answer in answers.items()
-                        if answer is None
-                    ]
+            else:
 
-                    if unanswered:
+                selected = st.radio(
+                    "Select your answer:",
+                    question["options"],
+                    key=f"question_{i}",
+                    index=None
+                )
 
-                        st.warning(
-                            f"Please answer all questions. "
-                            f"Unanswered questions: {unanswered}"
+                answers[i] = selected
+
+            st.divider()
+
+        submitted = st.form_submit_button(
+            "Submit Quiz",
+            use_container_width=True
+        )
+
+        if submitted:
+
+            unanswered = [
+                i + 1 for i, answer in answers.items()
+                if answer is None or not str(answer).strip()
+            ]
+
+            if unanswered:
+
+                st.warning(
+                    f"Please answer all questions. Unanswered: {unanswered}"
+                )
+
+            else:
+
+                try:
+
+                    with st.spinner("Checking your answers..."):
+
+                        if qtype == "Short Answer":
+
+                            review = evaluate_short_answers(
+                                quiz,
+                                answers,
+                                api_key
+                            )
+
+                        else:
+
+                            review = []
+
+                            for i, question in enumerate(quiz["questions"]):
+
+                                is_correct = (
+                                    answers[i] == question["correct_answer"]
+                                )
+
+                                review.append({
+                                    "correct": is_correct,
+                                    "feedback": question["explanation"]
+                                })
+
+                        score = sum(
+                            1 for item in review if item["correct"]
                         )
-
-                    else:
-
-                        score = 0
-
-                        for i, question in enumerate(quiz["questions"]):
-
-                            if answers[i] == question["correct_answer"]:
-                                score += 1
 
                         total = len(quiz["questions"])
 
                         percentage = (score / total) * 100
 
                         st.session_state.answers = answers
+
+                        st.session_state.review = review
 
                         st.session_state.result = {
                             "score": score,
@@ -423,85 +544,103 @@ elif page == "Take Quiz":
 
                         st.session_state.submitted = True
 
-                        st.rerun()
+                    st.success("Quiz submitted successfully!")
 
+                    st.rerun()
 
+                except Exception as e:
+
+                    st.error(f"Error checking answers: {e}")
 
 
 elif page == "Results":
 
-    st.title("Quiz Results")
+st.title("Quiz Results")
 
-    quiz = st.session_state.quiz
-    result = st.session_state.result
+quiz = st.session_state.quiz
 
-    if quiz is None or result is None:
+result = st.session_state.result
 
-        st.info("Please generate and complete a quiz first.")
+if quiz is None or result is None:
+
+    st.info("Please generate and complete a quiz first.")
+
+    if st.button("Create New Quiz", use_container_width=True):
+
+        reset_quiz()
+
+        open_generate_page()
+
+        st.rerun()
+
+else:
+
+    score = result["score"]
+
+    total = result["total"]
+
+    percentage = result["percentage"]
+
+    st.subheader("Your Performance")
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        st.metric("Total Questions", total)
+
+    with col2:
+        st.metric("Correct Answers", score)
+
+    with col3:
+        st.metric("Percentage", f"{percentage:.1f}%")
+
+    st.progress(percentage / 100)
+
+    if percentage >= 80:
+        st.success("Excellent Work! Keep it up!")
+
+    elif percentage >= 50:
+        st.info("Good Effort! Keep Practicing!")
 
     else:
+        st.warning("Keep Learning! You can improve!")
 
-        score = result["score"]
-        total = result["total"]
-        percentage = result["percentage"]
+    st.divider()
 
-        st.subheader("Your Performance")
+    st.subheader("Answer Review")
 
-        col1, col2, col3 = st.columns(3)
+    for i, question in enumerate(quiz["questions"]):
 
-        with col1:
-            st.metric("Total Questions", total)
+        user_answer = st.session_state.answers[i]
 
-        with col2:
-            st.metric("Correct Answers", score)
+        correct_answer = question["correct_answer"]
 
-        with col3:
-            st.metric("Percentage", f"{percentage:.1f}%")
+        review = st.session_state.review[i]
 
-        st.progress(percentage / 100)
+        st.markdown(f"### Question {i + 1}")
 
-        if percentage >= 80:
-            st.success("Excellent Work! Keep it up!")
+        st.write(question["question"])
 
-        elif percentage >= 50:
-            st.info("Good Effort! Keep Practicing!")
+        st.write(f"Your Answer: {user_answer}")
 
+        st.write(f"Correct Answer: {correct_answer}")
+
+        if review["correct"]:
+            st.success("Correct Answer")
         else:
-            st.warning("Keep Learning! You can improve!")
+            st.error("Incorrect Answer")
+
+        st.info(
+            f"Explanation: {review['feedback']}"
+        )
 
         st.divider()
 
-        st.subheader("Answer Review")
+    # DOWNLOAD RESULT REPORT
 
-        for i, question in enumerate(quiz["questions"]):
+    report = f"""
 
-            user_answer = st.session_state.answers[i]
 
-            correct_answer = question["correct_answer"]
-
-            st.markdown(f"### Question {i + 1}")
-
-            st.write(question["question"])
-
-            st.write(f"Your Answer: {user_answer}")
-
-            st.write(f"Correct Answer: {correct_answer}")
-
-            if user_answer == correct_answer:
-                st.success("Correct Answer")
-
-            else:
-                st.error("Incorrect Answer")
-
-            st.info(
-                f"Explanation: {question['explanation']}"
-            )
-
-            st.divider()
-
-        # Download Results
-
-        report = f"""
 AI QUIZ GENERATOR - RESULT REPORT
 
 Quiz: {quiz.get('title', 'Quiz')}
@@ -512,39 +651,42 @@ Incorrect Answers: {total - score}
 Percentage: {percentage:.1f}%
 
 """
+    for i, question in enumerate(quiz["questions"]):
 
-        for i, question in enumerate(quiz["questions"]):
+        report += f"""
 
-            report += f"""
+
 Question {i + 1}: {question['question']}
 
 Your Answer: {st.session_state.answers[i]}
 Correct Answer: {question['correct_answer']}
 
-Explanation: {question['explanation']}
+Explanation: {st.session_state.review[i]['feedback']}
 
 """
 
-        st.download_button(
-            "Download Result Report",
-            data=report,
-            file_name="quiz_results.txt",
-            mime="text/plain",
-            use_container_width=True
-        )
+    st.download_button(
+        "Download Result Report",
+        data=report,
+        file_name="quiz_results.txt",
+        mime="text/plain",
+        use_container_width=True
+    )
 
-        if st.button("Generate New Quiz"):
+    st.divider()
 
-            st.session_state.quiz = None
-            st.session_state.submitted = False
-            st.session_state.answers = {}
-            st.session_state.result = None
+    if st.button("Generate New Quiz", use_container_width=True):
 
-            st.rerun()
-            
+        reset_quiz()
+
+        open_generate_page()
+
+        st.rerun()
+
+
 st.divider()
 
 st.markdown(
-    "<center>AI Quiz Generator | Powered by Groq AI</center>",
-    unsafe_allow_html=True
+"\<center>AI Quiz Generator | Powered by Groq AI\</center>",
+unsafe_allow_html=True
 )
