@@ -21,17 +21,17 @@ st.markdown("""
 
 
 defaults = {
-"quiz": None,
-"submitted": False,
-"answers": {},
-"result": None,
-"review": None,
-"navigation": "Home"
+    "quiz": None,
+    "submitted": False,
+    "answers": {},
+    "result": None,
+    "review": None,
+    "navigation": "Home"
 }
 
 for key, value in defaults.items():
-if key not in st.session_state:
-st.session_state[key] = value
+    if key not in st.session_state:
+        st.session_state[key] = value
 
 def reset_quiz():
 st.session_state.quiz = None
