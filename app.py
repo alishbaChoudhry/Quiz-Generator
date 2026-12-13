@@ -2,13 +2,11 @@ import streamlit as st
 from groq import Groq
 import json
 
-
 st.set_page_config(
     page_title="AI Quiz Generator",
     page_icon="📝",
     layout="wide"
 )
-
 
 st.markdown("""
 <style>
@@ -52,15 +50,14 @@ h2, h3 {
 </style>
 """, unsafe_allow_html=True)
 
-
 defaults = {
     "quiz": None,
     "submitted": False,
     "answers": {},
     "result": None,
     "review": None,
-    "navigation": "Home",
-    "question_type": None
+    "question_type": None,
+    "nav_radio": "Home"
 }
 
 for key, value in defaults.items():
@@ -69,7 +66,6 @@ for key, value in defaults.items():
 
 
 def reset_quiz():
-
     st.session_state.quiz = None
     st.session_state.submitted = False
     st.session_state.answers = {}
@@ -79,29 +75,33 @@ def reset_quiz():
 
 
 def open_generate_page():
+    st.session_state.nav_radio = "Generate Quiz"
 
-    st.session_state.navigation = "Generate Quiz"
+
+def open_results_page():
+    st.session_state.nav_radio = "Results"
 
 
-def generate_quiz(topic, difficulty, count, qtype,
-                  language, instructions, api_key):
+def open_new_quiz():
+    reset_quiz()
+    st.session_state.nav_radio = "Generate Quiz"
+
+
+def generate_quiz(topic, difficulty, count, qtype, language, instructions, api_key):
 
     client = Groq(api_key=api_key)
 
     if qtype == "MCQs":
-
         options_instruction = """
         Provide exactly four options for every question.
         """
 
     elif qtype == "True/False":
-
         options_instruction = """
         Provide exactly two options: True and False.
         """
 
     else:
-
         options_instruction = """
         Provide an empty options list for every question.
         Questions must require a short written answer.
@@ -159,14 +159,11 @@ Rules:
         max_completion_tokens=6000
     )
 
-    quiz = json.loads(
-        response.choices[0].message.content
-    )
+    quiz = json.loads(response.choices[0].message.content)
 
     questions = quiz.get("questions")
 
     if not isinstance(questions, list) or len(questions) != count:
-
         raise ValueError(
             "AI generated an incorrect number of questions. Please try again."
         )
@@ -181,33 +178,26 @@ Rules:
         ]
 
         if not all(key in question for key in required):
-
             raise ValueError("Incomplete question received from AI.")
 
         if not isinstance(question["options"], list):
-
             raise ValueError("Invalid question options.")
 
         if qtype == "MCQs" and len(question["options"]) != 4:
-
             raise ValueError("Each MCQ must have four options.")
 
         if qtype == "True/False":
 
             if len(question["options"]) != 2:
-
                 raise ValueError("True/False questions need two options.")
 
             if set(question["options"]) != {"True", "False"}:
-
                 raise ValueError("Invalid True/False options.")
 
         if qtype == "Short Answer" and question["options"]:
-
             raise ValueError("Short answer questions should not have options.")
 
         if not question["correct_answer"]:
-
             raise ValueError("Missing correct answer.")
 
     return quiz
@@ -268,24 +258,19 @@ Return exactly one result per question.
         max_completion_tokens=3000
     )
 
-    data = json.loads(
-        response.choices[0].message.content
-    )
+    data = json.loads(response.choices[0].message.content)
 
     results = data.get("results")
 
     if not isinstance(results, list) or len(results) != len(quiz["questions"]):
-
         raise ValueError("AI returned incomplete evaluation results.")
 
     for item in results:
 
         if not isinstance(item.get("correct"), bool):
-
             raise ValueError("Invalid evaluation result.")
 
         if "feedback" not in item:
-
             raise ValueError("Missing evaluation feedback.")
 
     return results
@@ -295,22 +280,20 @@ st.sidebar.title("AI Quiz Generator")
 
 pages = ["Home", "Generate Quiz", "Take Quiz", "Results"]
 
-current_index = pages.index(st.session_state.navigation)
-
 page = st.sidebar.radio(
-"Navigation",
-pages,
-index=current_index
+    "Navigation",
+    pages,
+    key="nav_radio"
 )
-
-st.session_state.navigation = page
 
 st.sidebar.divider()
 
 api_key = st.sidebar.text_input(
-"Groq API Key",
-type="password"
+    "Groq API Key",
+    type="password"
 )
+
+st.sidebar.caption("Powered by Groq AI")
 
 
 if page == "Home":
@@ -333,7 +316,6 @@ if page == "Home":
     col1, col2, col3 = st.columns(3)
 
     with col1:
-
         st.markdown("""
         <div class="card">
         <h3>AI Generation</h3>
@@ -342,7 +324,6 @@ if page == "Home":
         """, unsafe_allow_html=True)
 
     with col2:
-
         st.markdown("""
         <div class="card">
         <h3>Interactive Quiz</h3>
@@ -351,7 +332,6 @@ if page == "Home":
         """, unsafe_allow_html=True)
 
     with col3:
-
         st.markdown("""
         <div class="card">
         <h3>Instant Results</h3>
@@ -373,10 +353,11 @@ if page == "Home":
 
     st.divider()
 
-    if st.button("Create Quiz", use_container_width=True):
-
-        open_generate_page()
-        st.rerun()
+    st.button(
+        "Create Quiz",
+        use_container_width=True,
+        on_click=open_generate_page
+    )
 
 
 elif page == "Generate Quiz":
@@ -431,11 +412,9 @@ elif page == "Generate Quiz":
     if st.button("Generate Quiz", use_container_width=True):
 
         if not api_key:
-
             st.error("Please enter your Groq API Key in the sidebar.")
 
         elif not topic.strip():
-
             st.warning("Please enter a quiz topic.")
 
         else:
@@ -464,7 +443,6 @@ elif page == "Generate Quiz":
                 st.info("Go to Take Quiz to attempt your quiz.")
 
             except Exception as e:
-
                 st.error(f"Error generating quiz: {e}")
 
 
@@ -478,10 +456,10 @@ elif page == "Take Quiz":
 
         st.warning("Please generate a quiz first.")
 
-        if st.button("Create Quiz"):
-
-            open_generate_page()
-            st.rerun()
+        st.button(
+            "Create Quiz",
+            on_click=open_generate_page
+        )
 
     elif st.session_state.submitted:
 
@@ -489,10 +467,11 @@ elif page == "Take Quiz":
 
         st.write("Your answers have been submitted.")
 
-        if st.button("View Results", use_container_width=True):
-
-            st.session_state.navigation = "Results"
-            st.rerun()
+        st.button(
+            "View Results",
+            use_container_width=True,
+            on_click=open_results_page
+        )
 
     else:
 
@@ -597,7 +576,6 @@ elif page == "Take Quiz":
                             percentage = (score / total) * 100
 
                             st.session_state.answers = answers
-
                             st.session_state.review = review
 
                             st.session_state.result = {
@@ -613,8 +591,8 @@ elif page == "Take Quiz":
                         st.rerun()
 
                     except Exception as e:
-
                         st.error(f"Error checking answers: {e}")
+
 
 elif page == "Results":
 
@@ -628,13 +606,11 @@ elif page == "Results":
 
         st.info("Please generate and complete a quiz first.")
 
-        if st.button("Create New Quiz", use_container_width=True):
-
-            reset_quiz()
-
-            open_generate_page()
-
-            st.rerun()
+        st.button(
+            "Create New Quiz",
+            use_container_width=True,
+            on_click=open_new_quiz
+        )
 
     else:
 
@@ -649,29 +625,23 @@ elif page == "Results":
         col1, col2, col3 = st.columns(3)
 
         with col1:
-
             st.metric("Total Questions", total)
 
         with col2:
-
             st.metric("Correct Answers", score)
 
         with col3:
-
             st.metric("Percentage", f"{percentage:.1f}%")
 
         st.progress(percentage / 100)
 
         if percentage >= 80:
-
             st.success("Excellent Work! Keep it up!")
 
         elif percentage >= 50:
-
             st.info("Good Effort! Keep Practicing!")
 
         else:
-
             st.warning("Keep Learning! You can improve!")
 
         st.divider()
@@ -695,11 +665,9 @@ elif page == "Results":
             st.write(f"Correct Answer: {correct_answer}")
 
             if review["correct"]:
-
                 st.success("Correct Answer")
 
             else:
-
                 st.error("Incorrect Answer")
 
             st.info(
@@ -717,7 +685,6 @@ Total Questions: {total}
 Correct Answers: {score}
 Incorrect Answers: {total - score}
 Percentage: {percentage:.1f}%
-
 """
 
         for i, question in enumerate(quiz["questions"]):
@@ -729,7 +696,6 @@ Your Answer: {st.session_state.answers[i]}
 Correct Answer: {question['correct_answer']}
 
 Explanation: {st.session_state.review[i]['feedback']}
-
 """
 
         st.download_button(
@@ -742,13 +708,12 @@ Explanation: {st.session_state.review[i]['feedback']}
 
         st.divider()
 
-        if st.button("Generate New Quiz", use_container_width=True):
+        st.button(
+            "Generate New Quiz",
+            use_container_width=True,
+            on_click=open_new_quiz
+        )
 
-            reset_quiz()
-
-            open_generate_page()
-
-            st.rerun()
 
 st.divider()
 
