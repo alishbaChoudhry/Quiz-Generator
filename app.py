@@ -298,9 +298,9 @@ pages = ["Home", "Generate Quiz", "Take Quiz", "Results"]
 current_index = pages.index(st.session_state.navigation)
 
 page = st.sidebar.radio(
-    "Navigation",
-    pages,
-    index=current_index
+"Navigation",
+pages,
+index=current_index
 )
 
 st.session_state.navigation = page
@@ -308,11 +308,9 @@ st.session_state.navigation = page
 st.sidebar.divider()
 
 api_key = st.sidebar.text_input(
-    "Groq API Key",
-    type="password"
+"Groq API Key",
+type="password"
 )
-
-st.sidebar.caption("Powered by Groq AI")
 
 
 if page == "Home":
